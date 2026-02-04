@@ -61,6 +61,9 @@ class MetisNamelist(f90nml.Namelist):
         """
         self["machine"]["n_levels"] = 1
         self["machine"]["n_part"] = n_part
+        
+    def set_cavity(self, use_cavity=False):
+        self["run_config"]["use_cavity"] = use_cavity
 
 
 class MetisPartitionerError(Exception):
@@ -101,7 +104,7 @@ class MetisPartitioner:
             raise MetisPartitionerError(f"{self.bin} not found on PATH.")
 
     def partition_mesh(
-        self, mesh: FesomMesh, n_part: int = 288, alpha=None, beta=None, gamma=None
+        self, mesh: FesomMesh, n_part: int = 288, alpha=None, beta=None, gamma=None , use_cavity=False
     ) -> None:
         """
         Partitions the mesh using METIS.
@@ -112,7 +115,7 @@ class MetisPartitioner:
         n_part (int, optional): The number of partitions. Defaults to 288.
         """
         # Create the namelist:
-        nml = prepare_namelist(mesh, n_part, alpha, beta, gamma)
+        nml = prepare_namelist(mesh, n_part, alpha, beta, gamma, use_cavity)
         # Write the namelist:
         nml.write("namelist.config", force=True)
         logger.info(f"Namelist written for {self.bin}.")
@@ -129,7 +132,7 @@ def read_namelist_config():
 
 
 def prepare_namelist(
-    mesh: FesomMesh, n_part: int = 288, alpha=None, beta=None, gamma=None
+    mesh: FesomMesh, n_part: int = 288, alpha=None, beta=None, gamma=None, use_cavity=False
 ):
     """
     This function prepares the METIS namelist file for partitioning.
@@ -152,6 +155,7 @@ def prepare_namelist(
         nml["geometry"]["betaeuler"] = beta
     if gamma is not None:
         nml["geometry"]["gammaeuler"] = gamma
+    nml.set_cavity(use_cavity)
     return nml
 
 
@@ -165,6 +169,7 @@ def prepare_namelist(
 @click.option(
     "--rotated", nargs=3, type=float, help="Rotated mesh. Give alpha, beta, gamma."
 )
+@click.option("--use-cavity", is_flag=True)
 def main(
     verbose,
     quiet,
@@ -174,6 +179,7 @@ def main(
     n_part,
     interactive=False,
     rotated=None,
+    use_cavity=False,
 ):
     if rotated is not None:
         logger.info("Rotated mesh dected. Rotating mesh...")
@@ -181,6 +187,8 @@ def main(
         logger.info(f"Rotating mesh by alpha={alpha}, beta={beta}, gamma={gamma}")
     else:
         alpha, beta, gamma = None, None, None
+    if use_cavity:
+        logger.info(f"Cavities enabled for this mesh: {use_cavity}")
     if not n_part and interactive:
         logger.info("Interactive mode enabled for selecting partitions:")
         logger.info("Highlighted (filled in) partitions will be generated...")
@@ -208,7 +216,7 @@ def main(
     mesh = FesomMesh(mesh_path)
     for n in n_part:
         logger.info(f"Partition Scheme: {n}")
-        partitoner.partition_mesh(mesh, n)
+        partitoner.partition_mesh(mesh, n, alpha, beta, gamma, use_cavity)
 
 
 if __name__ == "__main__":
